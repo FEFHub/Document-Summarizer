@@ -35,7 +35,7 @@ def authenticate_gdrive():
 
 def list_files_in_folder(service, folder_id):
     query = f"'{folder_id}' in parents and trashed = false"
-    results = service.files().list(q=query, fields="nextPageToken, files(id, name, mimeType)").execute()
+    results = service.files().list(q=query, fields="nextPageToken, files(id, name, mimeType, webViewLink)").execute()
     items = results.get('files', [])
 
     if not items:
@@ -89,9 +89,9 @@ def summarize_text(text, file_name):
     prompt = f"You are a strict document summarizer. Read the following text from '{file_name}'. Provide a concise summary that is EXACTLY between 5 and 10 sentences long. Do not use bullet points, output a single paragraph. Text:\n{text}"
     
     response = client.models.generate_content(
-        
+
         #Put the model name and version in the placeholder below
-        model='PUT YOUR MODEL VERSION HERE',
+        model='YOUR-GEMINI-MODEL-NAME',
         contents=prompt
     )
     return response.text
@@ -107,10 +107,14 @@ def create_pdf_report(summaries_data, output_filename="AI_Summarization_Report.p
     for item in summaries_data:
         pdf.set_font("Arial", 'B', 12)
         pdf.cell(0, 10, txt=f"File: {item['name']}", ln=True)
+        if item.get('link'):
+            pdf.set_font("Arial", 'U', 10) 
+            pdf.set_text_color(0, 0, 255) 
+            pdf.cell(0, 10, txt="[Original File Link]", link=item['link'], ln=True)
+            pdf.set_text_color(0, 0, 0)
         pdf.set_font("Arial", size=12)
         pdf.multi_cell(0, 10, txt=item['summary'].encode('latin-1', 'replace').decode('latin-1'))
         pdf.ln(5)
-        
     pdf.output(output_filename)
     print(f"Done! Check your folder for {output_filename}")
 
@@ -118,7 +122,7 @@ if __name__ == '__main__':
     service = authenticate_gdrive()
     
     # Replace the string below with your own Google Drive Folder ID to run the program
-    FOLDER_ID = 'YOUR-GOOGLE-DRIVE-FOLDER-ID' 
+    FOLDER_ID = 'YOUR-GOOGLE-DRIVE-FOLDER-LINK' 
     
     files = list_files_in_folder(service, FOLDER_ID)
     
@@ -133,7 +137,7 @@ if __name__ == '__main__':
             extracted_text = parse_document(downloaded_file_path)
             
             if extracted_text.strip():
-                documents_data.append({"name": name, "text": extracted_text})
+                documents_data.append({"name": name, "text": extracted_text, "link": item.get('webViewLink', '')})
             else:
                 print(f"   -> No readable text found in {name}.")
         else:
@@ -153,8 +157,7 @@ if __name__ == '__main__':
         while attempts < max_attempts and not success:
             try:
                 summary = summarize_text(doc['text'], name)
-                final_summaries.append({"name": name, "summary": summary})
-                
+                final_summaries.append({"name": name, "summary": summary, "link": doc['link']})
                 print(f"Summary Result")
                 print(summary)
                 print("----------------------")
